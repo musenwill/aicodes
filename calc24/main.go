@@ -331,10 +331,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	var showVersion bool
 	var showHelp bool
+	var goldenPath string
 	fs.BoolVar(&showVersion, "V", false, "show version")
 	fs.BoolVar(&showVersion, "version", false, "show version")
 	fs.BoolVar(&showHelp, "h", false, "show help")
 	fs.BoolVar(&showHelp, "help", false, "show help")
+	fs.StringVar(&goldenPath, "golden", "", "write the full answer table for the Android app to `path` and exit")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -356,6 +358,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "Tag: %s\n", tag)
 		}
 		return 0
+	}
+
+	// Write the answer table for the Android app and exit.
+	if goldenPath != "" {
+		return writeGoldenFile(goldenPath, stderr)
 	}
 
 	// 1. Parse and validate command-line input

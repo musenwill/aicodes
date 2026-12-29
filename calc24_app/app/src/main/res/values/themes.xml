@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Compose tree draws everything; the XML theme only sets the window
+         background before the first frame (light variant here, dark in values-night). -->
+    <style name="Theme.Calc24" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

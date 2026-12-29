@@ -9,9 +9,23 @@ make                      # 编译
 ./calc24 1 2 3 4          # 求解
 make test                 # 跑全部单元测试
 make fmt vet              # 格式化 + 静态检查
+make golden               # 重新生成安卓 App 用的答案表（见下文）
 ./calc24 -V               # 查看版本信息
 ./calc24 -h               # 查看帮助
 ```
+
+## 安卓 App 的答案表
+
+安卓 App（`../calc24_app/`）不实现算法，启动时直接查一张由本程序预生成的完整答案表：
+
+```bash
+make golden                               # 写入 ../calc24_app/app/src/main/assets/solutions.txt
+make golden GOLDEN_OUT=/tmp/solutions.txt  # 或指定输出路径
+```
+
+- 文件覆盖 1 ≤ a ≤ b ≤ c ≤ d ≤ 13 的全部 1820 种牌面，每种一个块：`# a b c d` 标题行、每个解一行、一个空行。无解牌面只有标题行。
+- 生成时核对统计数字（1820 种、1362 种有解、4469 个解、单种最多 22 个解），不符则失败且不产出文件。改动 `Solve` 的去重规则后如需更新答案表，同步修改 `golden.go` 里的 `wantGolden`。
+- 答案表的格式与 App 侧行为见 `../calc24_app/promote.md`。
 
 ## 实现原理
 
@@ -199,9 +213,13 @@ AST:  (1 + 2) * 3
 
 ```
 calc24/
-├── main.go          # 主程序：求解算法 + 归一化管线
+├── main.go          # 主程序：求解算法 + 归一化管线 + 命令行
 ├── main_test.go     # 单元测试（Solve golden 用例 + 有理数/哨兵 + 归一化等价性与性质 + CLI 校验）
-├── Makefile         # 编译 & 测试
+├── golden.go        # 安卓 App 答案表生成器（-golden）
+├── golden_test.go   # 答案表格式与统计校验的单元测试
+├── Makefile         # 编译 & 测试 & 生成答案表
 ├── promote.md       # 原始设计文档
 └── README.md        # 本文件
 ```
+
+安卓 App 是独立项目，位于 `../calc24_app/`。
