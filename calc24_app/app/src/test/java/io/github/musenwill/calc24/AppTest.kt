@@ -120,6 +120,7 @@ class AppTest {
         compose.onNodeWithText("切换题目").assertIsDisplayed()
         compose.onNodeWithText("我来出题").assertIsDisplayed()
         compose.onNodeWithText("查看答案").assertIsDisplayed()
+        compose.onNodeWithText("隐藏答案").assertDoesNotExist()
         compose.onNodeWithText("无解").assertDoesNotExist()
         compose.onAllNodesWithTag("answer-row").assertCountEquals(0)
         captureTop("01-cold-start")
@@ -151,7 +152,14 @@ class AppTest {
         showAnswers()
         compose.onNodeWithText("无解").assertIsDisplayed()
         compose.onAllNodesWithTag("answer-row").assertCountEquals(0)
+        // 无解 counts as "showing answers": the button must offer to hide.
+        compose.onNodeWithText("隐藏答案").assertIsDisplayed()
         captureTop("03-no-solution")
+
+        compose.onNodeWithText("隐藏答案").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("无解").assertDoesNotExist()
+        compose.onNodeWithText("查看答案").assertIsDisplayed()
     }
 
     @Test
@@ -164,15 +172,49 @@ class AppTest {
         compose.waitForIdle()
         compose.onNodeWithText("共 1 种解法").assertDoesNotExist()
         compose.onAllNodesWithTag("answer-row").assertCountEquals(0)
+        compose.onNodeWithText("查看答案").assertIsDisplayed()
+        compose.onNodeWithText("隐藏答案").assertDoesNotExist()
+    }
+
+    // --- the answer button is a toggle (promote.md 6.5) ---
+
+    @Test
+    fun answerButtonTogglesBetweenShowAndHide() {
+        showScreen()
+        enter(3, 3, 8, 8)
+        compose.onNodeWithText("查看答案").assertIsDisplayed()
+        compose.onNodeWithText("隐藏答案").assertDoesNotExist()
+
+        compose.onNodeWithText("查看答案").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("共 1 种解法").assertIsDisplayed()
+        compose.onNodeWithText("隐藏答案").assertIsDisplayed()
+        compose.onNodeWithText("查看答案").assertDoesNotExist()
+
+        compose.onNodeWithText("隐藏答案").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("共 1 种解法").assertDoesNotExist()
+        compose.onAllNodesWithTag("answer-row").assertCountEquals(0)
+        compose.onNodeWithText("查看答案").assertIsDisplayed()
+        compose.onNodeWithText("隐藏答案").assertDoesNotExist()
+        // Hiding never touches the hand.
+        compose.onNodeWithTag("tile-0").assertTextEquals("3")
+
+        compose.onNodeWithText("查看答案").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("共 1 种解法").assertIsDisplayed()
+        compose.onNodeWithText("隐藏答案").assertIsDisplayed()
     }
 
     @Test
-    fun showingAnswersTwiceKeepsThem() {
+    fun doubleTapOnTheAnswerButtonEndsUpHidden() {
         showScreen()
         enter(3, 3, 8, 8)
-        showAnswers()
-        showAnswers()
-        compose.onNodeWithText("共 1 种解法").assertIsDisplayed()
+        compose.onNodeWithText("查看答案").performClick()
+        compose.onNodeWithText("隐藏答案").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("answer-row").assertCountEquals(0)
+        compose.onNodeWithText("查看答案").assertIsDisplayed()
     }
 
     // --- sheet ---
@@ -191,6 +233,7 @@ class AppTest {
         compose.onNodeWithContentDescription("退出").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("共 1 种解法").assertIsDisplayed()
+        compose.onNodeWithText("隐藏答案").assertIsDisplayed()
         compose.onNodeWithText("出题").assertDoesNotExist()
     }
 

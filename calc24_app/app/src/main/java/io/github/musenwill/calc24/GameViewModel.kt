@@ -72,8 +72,11 @@ class GameViewModel(
     /** 9: exits the sheet; the main screen returns to its previous state. */
     fun closeSheet() = setState { if (it.sheetOpen) it.copy(sheetOpen = false, sheetInput = emptyList()) else it }
 
-    /** 10/11: reveals the answers of the current hand; a no-op when they are already visible. */
+    /** 10: reveals the answers of the current hand; a no-op when they are already visible. */
     fun showAnswers() = setState { it.copy(answerVisible = true) }
+
+    /** 11: hides the answers again; the hand is untouched and a hidden state stays as it is. */
+    fun hideAnswers() = setState { it.copy(answerVisible = false) }
 
     private fun setState(transform: (UiState) -> UiState) {
         val next = transform(_ui.value)

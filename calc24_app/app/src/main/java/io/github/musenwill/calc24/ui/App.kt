@@ -107,6 +107,7 @@ fun Calc24App(viewModel: GameViewModel) {
         onSwitchHand = viewModel::switchHand,
         onOpenSheet = viewModel::openSheet,
         onShowAnswers = viewModel::showAnswers,
+        onHideAnswers = viewModel::hideAnswers,
         onDigit = viewModel::pressDigit,
         onBackspace = viewModel::backspace,
         onClearInput = viewModel::clearInput,
@@ -123,6 +124,7 @@ fun Calc24Screen(
     onSwitchHand: () -> Unit,
     onOpenSheet: () -> Unit,
     onShowAnswers: () -> Unit,
+    onHideAnswers: () -> Unit,
     onDigit: (Int) -> Unit,
     onBackspace: () -> Unit,
     onClearInput: () -> Unit,
@@ -138,9 +140,11 @@ fun Calc24Screen(
                     HandRow(Modifier.padding(top = 24.dp), state.hand, tile)
                     ActionRow(
                         Modifier.padding(start = HandPadding, end = HandPadding, top = 24.dp, bottom = 16.dp),
+                        answerVisible = state.answerVisible,
                         onSwitchHand = onSwitchHand,
                         onOpenSheet = onOpenSheet,
                         onShowAnswers = onShowAnswers,
+                        onHideAnswers = onHideAnswers,
                     )
                     HorizontalDivider()
                     AnswerArea(Modifier.weight(1f), state.hand, answers, state.answerVisible)
@@ -195,16 +199,23 @@ private fun Tile(side: Dp, highlighted: Boolean = false, content: @Composable ()
 @Composable
 private fun ActionRow(
     modifier: Modifier,
+    answerVisible: Boolean,
     onSwitchHand: () -> Unit,
     onOpenSheet: () -> Unit,
     onShowAnswers: () -> Unit,
+    onHideAnswers: () -> Unit,
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val buttonModifier = Modifier.weight(1f).heightIn(min = 48.dp)
         val padding = PaddingValues(horizontal = 4.dp)
         OutlinedButton(onClick = onSwitchHand, modifier = buttonModifier, contentPadding = padding) { ButtonLabel("切换题目") }
         OutlinedButton(onClick = onOpenSheet, modifier = buttonModifier, contentPadding = padding) { ButtonLabel("我来出题") }
-        Button(onClick = onShowAnswers, modifier = buttonModifier, contentPadding = padding) { ButtonLabel("查看答案") }
+        // One toggle button: the label follows the answer area (promote.md 6.5).
+        if (answerVisible) {
+            Button(onClick = onHideAnswers, modifier = buttonModifier, contentPadding = padding) { ButtonLabel("隐藏答案") }
+        } else {
+            Button(onClick = onShowAnswers, modifier = buttonModifier, contentPadding = padding) { ButtonLabel("查看答案") }
+        }
     }
 }
 

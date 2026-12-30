@@ -65,7 +65,7 @@ class GameViewModelTest {
         assertEquals((1..13).toSet(), seen)
     }
 
-    // 10 and 11: show answers
+    // 10 and 11: show and hide answers
     @Test
     fun showAnswersRevealsAndIsIdempotent() {
         val vm = vm()
@@ -74,6 +74,45 @@ class GameViewModelTest {
         assertTrue(shown.answerVisible)
         vm.showAnswers()
         assertEquals(shown, vm.ui.value)
+    }
+
+    @Test
+    fun hideAnswersBlanksTheAreaAndKeepsTheHand() {
+        val vm = vm()
+        val hand = vm.ui.value.hand
+        vm.showAnswers()
+        vm.hideAnswers()
+        assertFalse(vm.ui.value.answerVisible)
+        assertEquals(hand, vm.ui.value.hand)
+    }
+
+    @Test
+    fun hideAnswersOnHiddenStateIsNoOp() {
+        val vm = vm()
+        val before = vm.ui.value
+        vm.hideAnswers()
+        assertEquals(before, vm.ui.value)
+    }
+
+    @Test
+    fun answersCanBeShownAgainAfterHiding() {
+        val vm = vm()
+        repeat(3) {
+            vm.showAnswers()
+            assertTrue(vm.ui.value.answerVisible)
+            vm.hideAnswers()
+            assertFalse(vm.ui.value.answerVisible)
+        }
+    }
+
+    @Test
+    fun hiddenStateSurvivesProcessDeath() {
+        val saved = SavedStateHandle()
+        vm(seed = 1, saved = saved).apply {
+            showAnswers()
+            hideAnswers()
+        }
+        assertFalse(vm(seed = 2, saved = saved).ui.value.answerVisible)
     }
 
     @Test
