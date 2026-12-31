@@ -23,6 +23,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.util.concurrent.Executor
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
@@ -116,7 +117,7 @@ abstract class AppScenarios {
     @Test fun `a drawn loop becomes a ball and locks the canvas`() {
         drawLoop()
         assertEquals(Model.State.RUNNING, view.session.model.state)
-        assertNotNull(view.session.model.ball)
+        assertEquals(1, view.session.model.balls.size)
         // touches no longer draw
         touch(MotionEvent.ACTION_DOWN, 50f, 50f); touch(MotionEvent.ACTION_MOVE, 80f, 80f); touch(MotionEvent.ACTION_UP, 80f, 80f)
         idle()
@@ -138,10 +139,23 @@ abstract class AppScenarios {
     @Test fun `an open stroke fades away and the canvas stays drawable`() {
         drawOpenStroke()
         assertEquals(Model.State.BLANK, view.session.model.state)
-        assertNull(view.session.model.ball)
+        assertTrue(view.session.model.balls.isEmpty())
         assertEquals(1, view.session.model.fadingStrokes(0).size)
         drawLoop()
         assertEquals(Model.State.RUNNING, view.session.model.state)
+    }
+
+    @Test fun `a figure of eight drawn in one stroke gets a ball in each loop`() {
+        val cx = view.width / 2f; val cy = view.height / 2f; val r = 300f
+        touch(MotionEvent.ACTION_DOWN, cx, cy)                                       // where the two loops touch
+        for (i in 1..120) { val a = Math.PI / 2 + 2 * Math.PI * i / 120; touch(MotionEvent.ACTION_MOVE, cx + (r * cos(a)).toFloat(), cy - r + (r * sin(a)).toFloat()) }
+        for (i in 1..120) { val a = 3 * Math.PI / 2 + 2 * Math.PI * i / 120; touch(MotionEvent.ACTION_MOVE, cx + (r * cos(a)).toFloat(), cy + r + (r * sin(a)).toFloat()) }
+        touch(MotionEvent.ACTION_UP, cx, cy)
+        idle()
+        val balls = view.session.model.balls
+        assertEquals(2, balls.size)
+        assertTrue("one in the upper loop", balls.any { hypot(it.x - cx, it.y - (cy - r)) < 1.0 })
+        assertTrue("one in the lower loop", balls.any { hypot(it.x - cx, it.y - (cy + r)) < 1.0 })
     }
 
     @Test fun `the clear button blanks everything`() {
@@ -149,7 +163,7 @@ abstract class AppScenarios {
         button.performClick()
         idle()
         assertEquals(Model.State.BLANK, view.session.model.state)
-        assertNull(view.session.model.ball)
+        assertTrue(view.session.model.balls.isEmpty())
         assertNull(view.session.model.ink)
     }
 
@@ -193,7 +207,7 @@ abstract class AppScenarios {
         controller.restart(); controller.start(); controller.resume()
         idle()
         assertEquals(Model.State.BLANK, view.session.model.state)
-        assertNull(view.session.model.ball)
+        assertTrue(view.session.model.balls.isEmpty())
     }
 
     @Test fun `every collision that passes the gate reaches the sound`() {
@@ -203,7 +217,7 @@ abstract class AppScenarios {
             now += 16_666_667L
             view.session.frame(now)
         }
-        val b = view.session.model.ball!!
+        val b = view.session.model.balls.single()
         // A circle keeps the chord length constant: about 400 ms between hits, so none is gated.
         assertTrue("bounces ${b.collisions}", b.collisions >= 4)
         assertEquals(b.collisions, recording.plays)

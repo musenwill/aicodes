@@ -48,8 +48,10 @@ class Collision {
  */
 class Physics(stroke: Polyline, val params: Params, spawnX: Double, spawnY: Double, direction: Double,
               /** Asked in this order at every contact. */
-              val rules: List<Rule> = defaultRules()) : Body {
-    private val index = SegmentIndex(stroke, 32.0)
+              val rules: List<Rule> = defaultRules(),
+              /** The index over the stroke, when several balls share one; otherwise built here. Queries are not re-entrant, so balls on one index advance one after another. */
+              shared: SegmentIndex? = null) : Body {
+    private val index = shared ?: SegmentIndex(stroke, 32.0)
     private val halfW = params.lineHalfWidth
     private val r = params.ballRadius
     private val v0 = params.speed

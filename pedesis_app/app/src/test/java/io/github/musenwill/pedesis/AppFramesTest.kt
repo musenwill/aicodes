@@ -96,6 +96,17 @@ class AppFramesTest {
         render("running-locked", frames = 60)
     }
 
+    @Test fun `a ball in each loop of a figure of eight`() {
+        val cx = view.width / 2f; val cy = view.height / 2f; val r = dp(100f)
+        touch(MotionEvent.ACTION_DOWN, cx, cy)                                // where the two loops touch
+        for (i in 1..120) { val a = Math.PI / 2 + 2 * Math.PI * i / 120; touch(MotionEvent.ACTION_MOVE, cx + (r * cos(a)).toFloat(), cy - r + (r * sin(a)).toFloat()) }
+        for (i in 1..120) { val a = 3 * Math.PI / 2 + 2 * Math.PI * i / 120; touch(MotionEvent.ACTION_MOVE, cx + (r * cos(a)).toFloat(), cy + r + (r * sin(a)).toFloat()) }
+        touch(MotionEvent.ACTION_UP, cx, cy)
+        idle()
+        check(view.session.model.balls.size == 2)
+        render("two-balls", frames = 30)
+    }
+
     @Test fun `a failed stroke fades under a fresh one`() {
         touch(MotionEvent.ACTION_DOWN, dp(60f), dp(300f))
         for (i in 1..60) touch(MotionEvent.ACTION_MOVE, dp(60f) + dp(6f) * i, dp(300f) + dp(1.5f) * i)

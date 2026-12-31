@@ -149,7 +149,7 @@ class SessionTest {
         assertEquals(1, r.main.size)
         r.deliver()
         assertEquals(Model.State.RUNNING, r.session.model.state)
-        assertNotNull(r.session.model.ball)
+        assertEquals(1, r.session.model.balls.size)
         assertEquals(0, r.judge.size); assertEquals(0, r.main.size)
     }
 
@@ -159,7 +159,7 @@ class SessionTest {
         r.session.clear()
         r.runJudge(); r.deliver()
         assertEquals(Model.State.BLANK, r.session.model.state)
-        assertNull(r.session.model.ball)
+        assertTrue(r.session.model.balls.isEmpty())
         assertEquals("not even a fade", 0, r.session.model.fadingStrokes(0).size)
     }
 
@@ -188,7 +188,7 @@ class SessionTest {
 
     @Test fun `the first frame of a loop never moves the ball and later frames pass the elapsed time`() {
         val s = running().session
-        val b = s.model.ball!!
+        val b = s.model.balls.single()
         val x0 = b.x; val y0 = b.y
         var now = 1_000_000_000L
         assertTrue(s.frame(now))
@@ -209,7 +209,7 @@ class SessionTest {
 
     @Test fun `a clock that goes backwards does not move the ball`() {
         val s = running().session
-        val b = s.model.ball!!
+        val b = s.model.balls.single()
         s.frame(10_000_000_000L); s.frame(10_500_000_000L)
         val steps = b.subSteps
         assertTrue(s.frame(10_400_000_000L))
@@ -223,7 +223,7 @@ class SessionTest {
         s.clear()
         assertFalse(s.frame(2_000_000_000L))
         r.draw(circle); r.runJudge(); r.deliver()
-        val b = s.model.ball!!
+        val b = s.model.balls.single()
         val x0 = b.x
         assertTrue(s.frame(900_000_000_000L))           // long after: still no jump
         assertEquals(x0, b.x, 0.0)
@@ -242,7 +242,7 @@ class SessionTest {
 
     @Test fun `every collision the gate lets through is played once`() {
         val r = running()
-        val b = r.session.model.ball!!
+        val b = r.session.model.balls.single()
         var now = 1_000_000_000L
         repeat(240) { now += 16_666_667L; r.session.frame(now) }      // 4 s
         assertTrue("bounces ${b.collisions}", b.collisions >= 4)
@@ -254,7 +254,7 @@ class SessionTest {
         r.session.clear()
         assertEquals(1, r.sound.stops)
         assertEquals(Model.State.BLANK, r.session.model.state)
-        assertNull(r.session.model.ball)
+        assertTrue(r.session.model.balls.isEmpty())
         r.session.leaveForeground()
         assertEquals(2, r.sound.stops)
         assertEquals(Model.State.BLANK, r.session.model.state)
@@ -286,7 +286,7 @@ class ParamsTest {
         assertEquals(42.0, p.ballRadius, 0.0)           // 28dp ball
         assertEquals(1800.0, p.speed, 0.0)              // 600dp/s
         assertEquals(72.0, p.bridgeMax, 0.0)            // 24dp
-        assertEquals(252.0, p.minClearance, 0.0)        // 3d
+        assertEquals(84.0, p.minClearance, 0.0)         // d
         assertEquals(2.0, p.gridCell, 0.0)
         assertEquals("the reference phone of the core tests", T.P, p)
         assertEquals(8.0, Params.fromScreen(786, 1746, 2.0).lineHalfWidth, 0.0)

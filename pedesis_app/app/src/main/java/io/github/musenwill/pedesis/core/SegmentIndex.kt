@@ -170,11 +170,18 @@ class SegmentIndex(polyline: Polyline, val cellSize: Double) {
         fun set(w: Wall) { seg = w.seg; nx = w.nx; ny = w.ny; qx = w.qx; qy = w.qy; d = w.d; interior = w.interior }
     }
 
-    /** Up to [capacity] walls, reused across queries. */
+    /**
+     * Up to [capacity] walls, reused across queries. A slot is filled the first time it is asked
+     * for, so a contact record, of which every ball keeps 256, holds only as many walls as it
+     * ever touched instead of the full capacity.
+     */
     class Walls(capacity: Int = 16) {
-        val list = Array(capacity) { Wall() }
+        private val slots = arrayOfNulls<Wall>(capacity)
+        val capacity: Int get() = slots.size
         var count = 0
-        operator fun get(i: Int): Wall = list[i]
+        /** The i-th wall; created on first use. */
+        operator fun get(i: Int): Wall = slots[i] ?: Wall().also { slots[i] = it }
+        fun set(i: Int, wall: Wall) { slots[i] = wall }
     }
 
     class RayHit { var t = 0.0; var seg = -1 }
@@ -199,9 +206,9 @@ class SegmentIndex(polyline: Polyline, val cellSize: Double) {
         out.count = 0
         if (n == 0) return 0
         if (n == 1 || pointOnly) {
-            if (out.list.isNotEmpty()) {
+            if (out.capacity > 0) {
                 val d = hypot(x - xs[0], y - ys[0])
-                if (d <= maxDist) { out.list[0].set(0, x, y, xs[0], ys[0], false); out.count = 1 }
+                if (d <= maxDist) { out[0].set(0, x, y, xs[0], ys[0], false); out.count = 1 }
             }
             return out.count
         }
@@ -236,11 +243,11 @@ class SegmentIndex(polyline: Polyline, val cellSize: Double) {
         for (i in list) {
             if (stamp[i] == s) continue
             stamp[i] = s
-            if (out.count == out.list.size) continue
+            if (out.count == out.capacity) continue
             val ax = xs[i]; val ay = ys[i]; val dx = xs[i + 1] - ax; val dy = ys[i + 1] - ay
             val t = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).coerceIn(0.0, 1.0)
             val px = ax + t * dx; val py = ay + t * dy
-            if (hypot(x - px, y - py) <= maxDist) out.list[out.count++].set(i, x, y, px, py, t > 0.0 && t < 1.0)
+            if (hypot(x - px, y - py) <= maxDist) out[out.count++].set(i, x, y, px, py, t > 0.0 && t < 1.0)
         }
     }
 

@@ -166,8 +166,7 @@ class BallView(context: Context) : View(context) {
         linePoints = n
         canvas.drawPath(linePath, inkPaint)
 
-        val ball = model.ball
-        if (ball != null) canvas.drawCircle(ball.x.toFloat(), ball.y.toFloat(), session.params.ballRadius.toFloat(), ballPaint)
+        for (ball in model.balls) canvas.drawCircle(ball.x.toFloat(), ball.y.toFloat(), session.params.ballRadius.toFloat(), ballPaint)
     }
 
     private fun pathOf(stroke: Polyline): Path = Path().also {

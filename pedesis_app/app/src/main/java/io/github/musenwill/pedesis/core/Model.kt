@@ -41,14 +41,14 @@ class Model(var params: Params, val random: Random = Random()) {
     private var frozen: Polyline? = null
     private var settleHandedOver = false
     private var inkPoly: Polyline? = null
-    private var ballPhysics: Physics? = null
+    private val running = ArrayList<Physics>()      // one ball per qualifying region (6.3)
+    private val gates = ArrayList<SoundGate>()      // each ball's own 50 ms gate (8)
     private val fades = ArrayList<FadingStroke>()
-
-    val sound = SoundGate(SOUND_INTERVAL_MS)
 
     /** The stroke that stayed after a success. */
     val ink: Polyline? get() = inkPoly
-    val ball: Physics? get() = ballPhysics
+    /** The balls on the canvas, one per qualifying region; empty unless running. */
+    val balls: List<Physics> = running
 
     /** The stroke being drawn or settled; null otherwise. */
     val wet: Polyline?
@@ -120,8 +120,12 @@ class Model(var params: Params, val random: Random = Random()) {
         if (gen != generation || state != State.SETTLING) return
         if (result.success) {
             inkPoly = result.stroke
-            val dir = random.nextDouble() * 2 * PI
-            ballPhysics = Physics(result.stroke, params, result.spawnX, result.spawnY, dir)
+            val index = SegmentIndex(result.stroke, 32.0)           // one index for all the balls
+            for (spawn in result.spawns) {                           // every qualifying region gets its ball, however many there are
+                val dir = random.nextDouble() * 2 * PI
+                running.add(Physics(result.stroke, params, spawn.x, spawn.y, dir, shared = index))
+                gates.add(SoundGate(SOUND_INTERVAL_MS))
+            }
             frozen = null
             state = State.RUNNING
         } else {
@@ -137,9 +141,9 @@ class Model(var params: Params, val random: Random = Random()) {
         smoother = null
         frozen = null
         inkPoly = null
-        ballPhysics = null
+        running.clear()
+        gates.clear()
         fades.clear()
-        sound.reset()
         state = State.BLANK
     }
 
@@ -152,11 +156,13 @@ class Model(var params: Params, val random: Random = Random()) {
         return fades
     }
 
-    /** Runs the ball for one frame; returns how many hit sounds to play. */
+    /** Runs every ball for one frame; returns how many hit sounds to play, gated per ball. */
     fun advance(dt: Double, nowNs: Long): Int {
-        val b = ballPhysics ?: return 0
         var sounds = 0
-        b.advance(dt) { if (sound.offer(nowNs)) sounds++ }
+        for (i in running.indices) {
+            val gate = gates[i]
+            running[i].advance(dt) { if (gate.offer(nowNs)) sounds++ }
+        }
         return sounds
     }
 

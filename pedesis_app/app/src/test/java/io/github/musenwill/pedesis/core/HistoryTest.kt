@@ -64,10 +64,10 @@ class HistoryTest {
             return SegmentIndex.Wall().also { it.set(i, d * Math.cos(a), d * Math.sin(a), 0.0, 0.0, true) }
         }
         val touched = SegmentIndex.Walls(4)
-        touched.list[0] = wall(0, 90.0, 50.0)                                 // normal up, 50 deep
-        touched.list[1] = wall(1, 95.0, 50.0)                                 // 5 degrees off the first: the same wall
-        touched.list[2] = wall(2, 0.0, 40.0)                                 // normal right, deeper
-        touched.list[3] = wall(3, 78.0, 50.0)                                 // 12 degrees off both: a third wall
+        touched.set(0, wall(0, 90.0, 50.0))                                 // normal up, 50 deep
+        touched.set(1, wall(1, 95.0, 50.0))                                 // 5 degrees off the first: the same wall
+        touched.set(2, wall(2, 0.0, 40.0))                                 // normal right, deeper
+        touched.set(3, wall(3, 78.0, 50.0))                                 // 12 degrees off both: a third wall
         touched.count = 4
         val c = History().push(0.0, 0.0, 0.0, 0.0, -1.0, touched, 4)
         assertEquals("three walls", 3, c.walls.count)

@@ -13,7 +13,8 @@ import kotlin.math.sin
 
 /** promote.md 6.2 / 6.3: what happens when the finger lifts. */
 class JudgeTest {
-    private val p = T.P   // ink half width 12, bridge max 72, min clearance 252 (= 3d), cell 2
+    private val p = T.P   // ink half width 12, bridge max 72, min clearance 84 (= d), cell 2
+    private val d = p.ballRadius * 2
 
     private fun arc(cx: Double, cy: Double, r: Double, a0: Double, a1: Double, n: Int = 360): Polyline {
         val xs = DoubleArray(n + 1) { cx + r * cos(Math.toRadians(a0 + (a1 - a0) * it / n)) }
@@ -75,9 +76,10 @@ class JudgeTest {
         assertTrue(j.success)
         assertFalse(j.bridgeApplied)
         assertEquals(1, j.regionCount)
-        assertTrue("spawn (${j.spawnX}, ${j.spawnY})", hypot(j.spawnX - 540.0, j.spawnY - 1200.0) < 0.01)
+        val spawn = j.spawns.single()
+        assertTrue("spawn (${spawn.x}, ${spawn.y})", hypot(spawn.x - 540.0, spawn.y - 1200.0) < 0.01)
         val expected = 400.0 * cos(PI / 360) - p.lineHalfWidth      // centre of a 360-gon to its edges
-        assertEquals(expected, j.clearance, 1e-3)
+        assertEquals(expected, spawn.clearance, 1e-3)
     }
 
     @Test fun `open arc fails and leaves the stroke untouched`() {
@@ -105,21 +107,21 @@ class JudgeTest {
         assertFalse(j.bridgeApplied)
     }
 
-    @Test fun `region qualifies exactly at 3d`() {
-        assertTrue(Judge.settle(T.circle(540.0, 1200.0, 252.0 + 12.0 + 2.0), p).success)
-        assertFalse(Judge.settle(T.circle(540.0, 1200.0, 252.0 + 12.0 - 2.0), p).success)
+    @Test fun `region qualifies exactly at d`() {
+        assertTrue(Judge.settle(T.circle(540.0, 1200.0, d + 12.0 + 2.0), p).success)
+        assertFalse(Judge.settle(T.circle(540.0, 1200.0, d + 12.0 - 2.0), p).success)
     }
 
     @Test fun `narrow corridor fails wide corridor passes`() {
-        assertFalse(Judge.settle(rectangle(400.0, 1400.0), p).success)
-        val wide = Judge.settle(rectangle(600.0, 1400.0), p)
+        assertFalse("inner width under 2d", Judge.settle(rectangle(160.0, 1400.0), p).success)
+        val wide = Judge.settle(rectangle(200.0, 1400.0), p)
         assertTrue(wide.success)
         // Every point of the vertical centre line is a farthest point; the spawn must sit on that line.
-        assertTrue("spawn x ${wide.spawnX}", abs(wide.spawnX - 540.0) < 0.01)
-        assertEquals(300.0, wide.clearance, 1e-3)
+        assertTrue("spawn x ${wide.spawns[0].x}", abs(wide.spawns[0].x - 540.0) < 0.01)
+        assertEquals(100.0, wide.spawns[0].clearance, 1e-3)
     }
 
-    @Test fun `two qualifying loops the one with the larger inscribed circle wins`() {
+    @Test fun `two qualifying loops each get a spawn`() {
         // Top loop (r 300) ends at its bottom point, which is where the bottom loop (r 400) starts.
         val top = arc(540.0, 900.0, 300.0, 90.0, 450.0)
         val bottom = arc(540.0, 1600.0, 400.0, 270.0, 630.0)
@@ -128,19 +130,62 @@ class JudgeTest {
         val j = Judge.settle(Polyline(xs, ys), p)
         assertTrue(j.success)
         assertEquals(2, j.regionCount)
-        assertTrue("spawn (${j.spawnX}, ${j.spawnY})", hypot(j.spawnX - 540.0, j.spawnY - 1600.0) < 0.01)
+        assertEquals("one spawn per qualifying region", 2, j.spawns.size)
+        assertTrue("spawn in the top loop", j.spawns.any { hypot(it.x - 540.0, it.y - 900.0) < 0.01 })
+        assertTrue("spawn in the bottom loop", j.spawns.any { hypot(it.x - 540.0, it.y - 1600.0) < 0.01 })
     }
 
-    @Test fun `a small loop next to a big one does not count`() {
-        val big = arc(540.0, 900.0, 400.0, 90.0, 450.0)
-        val small = arc(540.0, 1450.0, 150.0, 270.0, 630.0)
-        val xs = DoubleArray(big.size + small.size) { if (it < big.size) big.xs[it] else small.xs[it - big.size] }
-        val ys = DoubleArray(big.size + small.size) { if (it < big.size) big.ys[it] else small.ys[it - big.size] }
-        val j = Judge.settle(Polyline(xs, ys), p)
+    /** Two loops drawn one after the other, the second touching the first where the first ends. */
+    private fun twoLoops(rTop: Double, rBottom: Double): Polyline {
+        val top = arc(540.0, 900.0, rTop, 90.0, 450.0)
+        val bottom = arc(540.0, 900.0 + rTop + rBottom, rBottom, 270.0, 630.0)
+        val xs = DoubleArray(top.size + bottom.size) { if (it < top.size) top.xs[it] else bottom.xs[it - top.size] }
+        val ys = DoubleArray(top.size + bottom.size) { if (it < top.size) top.ys[it] else bottom.ys[it - top.size] }
+        return Polyline(xs, ys)
+    }
+
+    @Test fun `a loop too small for a ball does not count`() {
+        val j = Judge.settle(twoLoops(400.0, 80.0), p)
         assertTrue(j.success)
         // Only regions large enough to possibly qualify are counted; the small loop is not one of them.
         assertEquals(1, j.regionCount)
-        assertTrue("spawn (${j.spawnX}, ${j.spawnY})", hypot(j.spawnX - 540.0, j.spawnY - 900.0) < 0.01)
+        assertEquals(1, j.spawns.size)
+        assertTrue("spawn (${j.spawns[0].x}, ${j.spawns[0].y})", hypot(j.spawns[0].x - 540.0, j.spawns[0].y - 900.0) < 0.01)
+    }
+
+    @Test fun `a loop of radius 150 counts under the d line`() {
+        val j = Judge.settle(twoLoops(400.0, 150.0), p)                   // clearance 138 = 1.6d: failed under 3d
+        assertEquals(2, j.spawns.size)
+        assertTrue(j.spawns.any { hypot(it.x - 540.0, it.y - 1450.0) < 0.01 })
+    }
+
+    @Test fun `a spiral of two turns gets a spawn in the core and one in the ring`() {
+        val core = arc(540.0, 1200.0, 100.0, 0.0, 360.0)                 // clearance 88: just over d
+        val xs = core.xs + doubleArrayOf(540.0 + 360.0)
+        val ys = core.ys + doubleArrayOf(1200.0)                         // out along a radius to the outer ring
+        val ring = arc(540.0, 1200.0, 360.0, 0.0, 360.0)
+        val j = Judge.settle(Polyline(xs + ring.xs, ys + ring.ys), p)
+        assertEquals(2, j.spawns.size)
+        val inCore = j.spawns.single { hypot(it.x - 540.0, it.y - 1200.0) < 100.0 }
+        assertTrue("core spawn at the centre", hypot(inCore.x - 540.0, inCore.y - 1200.0) < 0.01)
+        val inRing = j.spawns.single { it !== inCore }
+        val mid = (100.0 - 12.0 + 360.0 + 12.0) / 2                       // midway between the two ink edges
+        assertEquals(mid, hypot(inRing.x - 540.0, inRing.y - 1200.0), 1.0)
+        assertTrue("clear of the radial cut", inRing.clearance >= p.minClearance)
+    }
+
+    @Test fun `a grid of 60 cells gets 60 spawns, one at each cell centre`() {
+        val cols = 5; val rows = 12; val inner = 170.0                     // 2d + 2 px
+        val pitch = inner + 2 * p.lineHalfWidth
+        val j = Judge.settle(T.grid(p, cols, rows, inner), p)
+        assertTrue(j.success)
+        assertEquals(60, j.regionCount)
+        assertEquals(60, j.spawns.size)
+        for (r in 0 until rows) for (c in 0 until cols) {
+            val cx = p.lineHalfWidth + (c + 0.5) * pitch; val cy = p.lineHalfWidth + (r + 0.5) * pitch
+            assertTrue("cell ($c, $r): ${j.spawns.map { "(${it.x}, ${it.y})" }}", j.spawns.any { hypot(it.x - cx, it.y - cy) <= 1.0 })
+        }
+        assertTrue(j.spawns.all { it.clearance >= p.minClearance })
     }
 
     @Test fun `spawn point is the farthest point compared with a brute-force scan`() {
@@ -155,16 +200,17 @@ class JudgeTest {
             val stroke = s.polyline()
             val j = Judge.settle(stroke, p)
             assertTrue("seed $seed", j.success)
+            val spawn = j.spawns.single()
             val brute = bruteFarthest(j.stroke, 540.0 - r, 1200.0 - r, 540.0 + r, 1200.0 + r)
-            val d = hypot(j.spawnX - brute[0], j.spawnY - brute[1])
-            assertTrue("seed $seed: spawn is $d px from the brute-force farthest point", d <= 1.0)
-            assertTrue(j.clearance >= p.minClearance)
+            val dist = hypot(spawn.x - brute[0], spawn.y - brute[1])
+            assertTrue("seed $seed: spawn is $dist px from the brute-force farthest point", dist <= 1.0)
+            assertTrue(spawn.clearance >= p.minClearance)
         }
     }
 
     @Test fun `no area requirement beyond the inscribed circle`() {
-        // A 252 + 12 radius circle is about 6.5% of the canvas; it qualifies on its own.
-        val j = Judge.settle(T.circle(540.0, 1200.0, 264.0 + 1.0), p)
+        // A d + 13 radius circle is about 0.7% of the canvas; it qualifies on its own.
+        val j = Judge.settle(T.circle(540.0, 1200.0, d + 12.0 + 1.0), p)
         assertTrue(j.success)
     }
 
@@ -176,7 +222,6 @@ class JudgeTest {
     @Test fun `result is deterministic`() {
         val stroke = loopWithGap(400.0, 50.0)
         val a = Judge.settle(stroke, p); val b = Judge.settle(stroke, p)
-        assertEquals(a.spawnX, b.spawnX, 0.0); assertEquals(a.spawnY, b.spawnY, 0.0)
-        assertEquals(a.clearance, b.clearance, 0.0)
+        assertEquals(a.spawns.map { it.x to it.y to it.clearance }, b.spawns.map { it.x to it.y to it.clearance })
     }
 }

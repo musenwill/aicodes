@@ -25,7 +25,7 @@ class PhysicsTest {
         val j = Judge.settle(stroke, p)
         assertTrue("stroke must qualify", j.success)
         val a = Math.toRadians(dirDeg)
-        return Physics(j.stroke, p, j.spawnX, j.spawnY, a)
+        return Physics(j.stroke, p, j.spawns[0].x, j.spawns[0].y, a)
     }
 
     /** Runs sub-steps until the first collision (or `limit` steps); returns the steps used. */
@@ -234,6 +234,19 @@ class PhysicsTest {
             }
             assertTrue("seed $seed: min span over a second is $minSpan px", minSpan >= 2 * r)
             assertTrue("seed $seed: bounced ${ph.collisions}", ph.collisions > 1000)
+        }
+    }
+
+    @Test fun `balls may share one segment index`() {
+        val stroke = T.circle(540.0, 1200.0, 400.0)
+        val shared = SegmentIndex(stroke, 32.0)
+        val alone = Physics(stroke, p, 540.0, 1200.0, 0.3)
+        val a = Physics(stroke, p, 540.0, 1200.0, 0.3, shared = shared)
+        val b = Physics(stroke, p, 540.0, 1200.0, 1.1, shared = shared)     // another ball, stepped in between
+        repeat(3000) {
+            a.step(); b.step(); alone.step()
+            assertEquals("step $it", alone.x, a.x, 0.0); assertEquals("step $it", alone.y, a.y, 0.0)
+            assertEquals("step $it", alone.vx, a.vx, 0.0); assertEquals("step $it", alone.vy, a.vy, 0.0)
         }
     }
 }

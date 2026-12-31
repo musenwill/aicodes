@@ -23,7 +23,7 @@ import javax.imageio.ImageIO;
 public class Proportions {
     static final double SW = 393, SH = 873;                                 // 参考屏，dp
     static final double LINE = 8, BALL_D = 28, BTN_D = 48, BTN_IN = 32;     // 线宽、球径、圆钮直径、圆钮离边，dp
-    static final double K_IN = 3;                                            // 合格条件：最大内切圆半径 ≥ K_IN 倍球径
+    static final double K_IN = 1;                                            // 合格条件：最大内切圆半径 ≥ K_IN 倍球径（2026-12-31 由 3 改为 1）
     static final double R_IN = K_IN * BALL_D, R_OUT = R_IN + LINE;           // 最小合格区域：内径半径、外径半径
     static final double MM_PER_DP = 69.85 / SW;                              // 6.7 英寸 20:9 屏宽 69.85mm
 

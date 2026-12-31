@@ -20,7 +20,7 @@ data class Params(
         const val BALL_RADIUS_DP = 14.0       // ball diameter 28dp
         const val SPEED_DP_S = 600.0
         const val BRIDGE_DP = 24.0
-        const val MIN_CLEARANCE_DP = 84.0     // 3 ball diameters
+        const val MIN_CLEARANCE_DP = 28.0     // one ball diameter: the least an inscribed circle needs
         const val GRID_CELL_PX = 2.0
 
         /** A canvas of widthPx x heightPx at `density` px per dp. */

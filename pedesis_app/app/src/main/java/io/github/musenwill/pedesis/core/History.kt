@@ -112,13 +112,13 @@ class History(val capacity: Int = CAPACITY) {
             var same = false
             for (j in 0 until w.count) if (t.nx * w[j].nx + t.ny * w[j].ny > COS_SAME) { same = true; break }
             if (!same) {
-                if (w.count == w.list.size) break
-                w.list[w.count++].set(t)
+                if (w.count == w.capacity) break
+                w[w.count++].set(t)
             }
         }
         var deep = 0
         for (j in 1 until w.count) if (w[j].d < w[deep].d) deep = j
-        val first = w.list[0]; w.list[0] = w.list[deep]; w.list[deep] = first
+        val first = w[0]; w.set(0, w[deep]); w.set(deep, first)
         return c
     }
 

@@ -15,7 +15,7 @@ object T {
         ballRadius = 14.0 * 3,        // 28dp ball
         speed = 600.0 * 3,            // 600dp/s
         bridgeMax = 24.0 * 3,
-        minClearance = 84.0 * 3,      // 3d
+        minClearance = 28.0 * 3,      // d: the inscribed circle must be one ball diameter in radius
         gridCell = 2.0,
     )
 
@@ -113,6 +113,31 @@ object T {
         return pts.toDoubleArray()
     }
 
+    /**
+     * A grid of closed cells, each `inner` px wide inside the ink, drawn as one stroke: the border,
+     * then every inner horizontal wall from the left border and back, then every inner vertical
+     * wall from the bottom border and back. Walking back over drawn ink is allowed.
+     */
+    fun grid(p: Params, cols: Int, rows: Int, inner: Double): Polyline {
+        val w = 2 * p.lineHalfWidth
+        val pitch = inner + w
+        val x0 = w / 2; val y0 = w / 2
+        val x1 = x0 + cols * pitch; val y1 = y0 + rows * pitch
+        val xs = ArrayList<Double>(); val ys = ArrayList<Double>()
+        fun lineTo(x: Double, y: Double) { xs.add(x); ys.add(y) }
+        lineTo(x0, y0); lineTo(x1, y0); lineTo(x1, y1); lineTo(x0, y1); lineTo(x0, y0)   // the border
+        for (r in 1 until rows) {                            // inner horizontal walls
+            val y = y0 + r * pitch
+            lineTo(x0, y); lineTo(x1, y); lineTo(x0, y)
+        }
+        lineTo(x0, y1)                                       // down the left border
+        for (c in 1 until cols) {                            // inner vertical walls
+            val x = x0 + c * pitch
+            lineTo(x, y1); lineTo(x, y0); lineTo(x, y1)
+        }
+        return Polyline(xs.toDoubleArray(), ys.toDoubleArray())
+    }
+
     /** Brute-force distance from (x, y) to the polyline centreline; the oracle for SegmentIndex. */
     fun bruteDistance(p: Polyline, x: Double, y: Double): Double {
         var best = Double.POSITIVE_INFINITY
@@ -138,7 +163,7 @@ object T {
         val w = SegmentIndex.Walls(normalDeg.size)
         for (i in normalDeg.indices) {
             val a = Math.toRadians(normalDeg[i])
-            w.list[i].set(i, d * cos(a), d * sin(a), 0.0, 0.0, true)
+            w[i].set(i, d * cos(a), d * sin(a), 0.0, 0.0, true)
         }
         w.count = normalDeg.size
         return w
@@ -172,7 +197,7 @@ object T {
     fun touch(vx: Double, vy: Double, vararg walls: SegmentIndex.Walls): History {
         val all = SegmentIndex.Walls(16)
         var n = 0
-        for (w in walls) for (i in 0 until w.count) all.list[n++].set(w[i])
+        for (w in walls) for (i in 0 until w.count) all[n++].set(w[i])
         all.count = n
         return History().also { contact(it, 0.0, 0.0, vx, vy, all) }
     }

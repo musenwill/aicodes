@@ -47,6 +47,7 @@ class SoundPoolHitSound(context: Context) : HitSound {
     override fun release() = pool.release()
 
     private companion object {
-        const val MAX_STREAMS = 2
+        /** Concurrent clinks: every ball sounds on its own 50 ms gate (promote.md 8), so several overlap; the number is to be tuned by ear on a phone. */
+        const val MAX_STREAMS = 16
     }
 }

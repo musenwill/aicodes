@@ -8,7 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Random
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /** promote.md 4.2 (state table), 6.5 (clear), 8 (sound spacing). */
 class SoundGateTest {
@@ -55,7 +57,7 @@ class ModelTest {
         assertEquals(Model.State.DRAWING, m.state)
         m.touchMove(110.0, 100.0); m.touchMove(120.0, 100.0)
         assertTrue("wet stroke grows", m.wet!!.size >= 2)
-        assertNull(m.ink); assertNull(m.ball)
+        assertNull(m.ink); assertTrue(m.balls.isEmpty())
     }
 
     @Test fun `finger up hands the stroke to the judge and a success starts the ball`() {
@@ -64,7 +66,7 @@ class ModelTest {
         for (i in 1 until circle.size) m.touchMove(circle.xs[i], circle.ys[i])
         m.touchUp()
         assertEquals(Model.State.SETTLING, m.state)
-        assertNull("no ball before the verdict", m.ball)
+        assertTrue("no ball before the verdict", m.balls.isEmpty())
         val toJudge = m.takeStrokeToSettle()
         assertNotNull(toJudge)
         assertNull("only one take", m.takeStrokeToSettle())
@@ -73,7 +75,7 @@ class ModelTest {
         assertEquals(Model.State.RUNNING, m.state)
         assertNotNull(m.ink)
         assertEquals(toJudge.size, m.ink!!.size)
-        val b = m.ball!!
+        val b = m.balls.single()
         assertEquals(p.speed, hypot(b.vx, b.vy), p.speed * 1e-12)
         assertTrue(hypot(b.x - 540.0, b.y - 1200.0) < 0.01)
     }
@@ -86,7 +88,7 @@ class ModelTest {
         val toJudge = m.takeStrokeToSettle()!!
         m.onSettled(gen, Judge.settle(toJudge, p))
         assertEquals(Model.State.BLANK, m.state)
-        assertNull(m.ball); assertNull(m.ink)
+        assertTrue(m.balls.isEmpty()); assertNull(m.ink)
         val now = 5_000L
         val fading = m.fadingStrokes(now)
         assertEquals(1, fading.size)
@@ -129,13 +131,13 @@ class ModelTest {
             val gen = m.generation
             m.clear()
             assertEquals(Model.State.BLANK, m.state)
-            assertNull(m.ink); assertNull(m.ball); assertNull(m.wet)
+            assertNull(m.ink); assertTrue(m.balls.isEmpty()); assertNull(m.wet)
             assertEquals(0, m.fadingStrokes(0).size)
             if (start == 2) {
                 // the judge finishes late: the verdict must be dropped
                 m.onSettled(gen, Judge.settle(circle, p))
                 assertEquals(Model.State.BLANK, m.state)
-                assertNull(m.ball)
+                assertTrue(m.balls.isEmpty())
             }
             assertTrue(m.generation > gen)
         }
@@ -146,7 +148,7 @@ class ModelTest {
         settleSync(m, circle)
         m.leaveForeground()
         assertEquals(Model.State.BLANK, m.state)
-        assertNull(m.ball)
+        assertTrue(m.balls.isEmpty())
     }
 
     @Test fun `the line on display grows while drawing freezes while settling and keeps its prefix as ink`() {
@@ -200,7 +202,7 @@ class ModelTest {
     @Test fun `advance moves the ball and sounds are spaced by 50 ms`() {
         val m = Model(p, Random(3L))
         settleSync(m, circle)
-        val b = m.ball!!
+        val b = m.balls.single()
         val x0 = b.x; val y0 = b.y
         var now = 0L
         var sounds = 0
@@ -226,10 +228,70 @@ class ModelTest {
             val toJudge = m.takeStrokeToSettle()!!
             m.onSettled(gen, Judge.settle(toJudge, small))
             assertEquals(Model.State.RUNNING, m.state)
-            val a = Math.atan2(m.ball!!.vy, m.ball!!.vx)            // (-pi, pi]
+            val a = Math.atan2(m.balls.single().vy, m.balls.single().vx)   // (-pi, pi]
             val q = (((a + 2 * PI) % (2 * PI)) / (PI / 2)).toInt()
             quad[q]++
         }
         for (q in 0 until 4) assertEquals("quadrant $q", 0.25, quad[q] / 4000.0, 0.03)
+    }
+
+    /** Two loops of radius 300 in one stroke: the upper one runs from its bottom point round to it, the lower starts there. */
+    private fun figureOfEight(): Polyline {
+        fun arc(cx: Double, cy: Double, r: Double, a0: Double, a1: Double): Polyline {
+            val n = 360
+            val xs = DoubleArray(n + 1) { cx + r * cos(Math.toRadians(a0 + (a1 - a0) * it / n)) }
+            val ys = DoubleArray(n + 1) { cy + r * sin(Math.toRadians(a0 + (a1 - a0) * it / n)) }
+            return Polyline(xs, ys)
+        }
+        val top = arc(540.0, 900.0, 300.0, 90.0, 450.0)
+        val bottom = arc(540.0, 1500.0, 300.0, 270.0, 630.0)
+        return Polyline(top.xs + bottom.xs, top.ys + bottom.ys)
+    }
+
+    @Test fun `a stroke with two qualifying regions gets two balls, one in each`() {
+        val m = Model(p, Random(5L))
+        settleSync(m, figureOfEight())
+        assertEquals(2, m.balls.size)
+        assertTrue("a ball in the upper loop", m.balls.any { hypot(it.x - 540.0, it.y - 900.0) < 0.01 })
+        assertTrue("a ball in the lower loop", m.balls.any { hypot(it.x - 540.0, it.y - 1500.0) < 0.01 })
+        for (b in m.balls) assertEquals(p.speed, hypot(b.vx, b.vy), p.speed * 1e-12)
+    }
+
+    @Test fun `each ball has its own 50 ms gate`() {
+        val m = Model(p, Random(5L))
+        settleSync(m, figureOfEight())
+        for (b in m.balls) { b.vx = p.speed; b.vy = 0.0 }             // identical balls: they hit at the same instants
+        var now = 0L
+        var loudest = 0
+        repeat(60) {                                                // 1 s at 60 fps: several hits each
+            now += 16_666_667L
+            loudest = maxOf(loudest, m.advance(1.0 / 60, now))
+        }
+        assertEquals("two balls hitting together sound twice", 2, loudest)
+    }
+
+    @Test fun `clear removes every ball`() {
+        val m = Model(p, Random(5L))
+        settleSync(m, figureOfEight())
+        assertEquals(2, m.balls.size)
+        m.clear()
+        assertTrue(m.balls.isEmpty()); assertNull(m.ink)
+        assertEquals(0, m.advance(1.0 / 60, 1L))
+    }
+
+    @Test fun `the balls directions are independent and uniform`() {
+        val m = Model(p, Random(42L))
+        val quad = IntArray(4)
+        var sameQuadrant = 0
+        val trials = 2000
+        repeat(trials) {
+            m.clear()
+            settleSync(m, figureOfEight())
+            val q = m.balls.map { b -> (((Math.atan2(b.vy, b.vx) + 2 * PI) % (2 * PI)) / (PI / 2)).toInt() }
+            for (k in q) quad[k]++
+            if (q[0] == q[1]) sameQuadrant++
+        }
+        for (k in 0 until 4) assertEquals("quadrant $k", 0.25, quad[k] / (2.0 * trials), 0.03)
+        assertEquals("independent: same quadrant a quarter of the time", 0.25, sameQuadrant / trials.toDouble(), 0.03)
     }
 }

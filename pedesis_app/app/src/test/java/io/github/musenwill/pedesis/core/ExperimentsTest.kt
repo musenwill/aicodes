@@ -46,11 +46,12 @@ class ExperimentsTest {
         for ((rL, rR) in listOf(265.0 to 267.0, 267.0 to 265.0, 266.0 to 266.0)) {
             val j = Judge.settle(peanut(rL, rR), p)
             assertTrue("($rL,$rR) qualifies", j.success)
-            if (rR > rL) assertTrue("($rL,$rR) spawn x ${j.spawnX}", j.spawnX > 540.0)
-            if (rL > rR) assertTrue("($rL,$rR) spawn x ${j.spawnX}", j.spawnX < 540.0)
+            val spawn = j.spawns.single()                                        // one region, two lobes: one ball, in the wider lobe
+            if (rR > rL) assertTrue("($rL,$rR) spawn x ${spawn.x}", spawn.x > 540.0)
+            if (rL > rR) assertTrue("($rL,$rR) spawn x ${spawn.x}", spawn.x < 540.0)
             val idx = SegmentIndex(j.stroke, 32.0)
             val brute = bruteFarthest(idx, 540.0 - 420.0, 1200.0 - 300.0, 540.0 + 420.0, 1200.0 + 300.0, 1.0)
-            assertTrue("($rL,$rR) clearance ${j.clearance} vs brute ${brute[2]}", j.clearance >= brute[2] - 1e-3)
+            assertTrue("($rL,$rR) clearance ${spawn.clearance} vs brute ${brute[2]}", spawn.clearance >= brute[2] - 1e-3)
         }
     }
 
@@ -207,9 +208,18 @@ class ExperimentsTest {
         val settleBig = bench("settle, 1000 segments, 1440x3200") { Judge.settle(s1k, big) }
         // physics: one second of simulated time inside the 1000-segment loop (~170 sub-steps, a few bounces)
         val j = Judge.settle(s1k, p)
-        val phys = bench("physics, 1 s simulated, 1000-segment loop") { val ph = Physics(j.stroke, p, j.spawnX, j.spawnY, 0.3); repeat(180) { ph.step() } }
+        val phys = bench("physics, 1 s simulated, 1000-segment loop") { val ph = Physics(j.stroke, p, j.spawns[0].x, j.spawns[0].y, 0.3); repeat(180) { ph.step() } }
         val phys30k = bench("physics, 1 s simulated, 30000-segment loop") { val ph = Physics(Judge.settle(s30k, p).stroke, p, 540.0, 1200.0, 0.3); repeat(180) { ph.step() } }
         val raster = bench("rasterize + regions + EDT only, 1000 segs") { DistanceTransform.compute(Rasterizer.rasterize(s1k, p)); RegionFinder.find(Rasterizer.rasterize(s1k, p)) }
+        // many regions: a grid of 60 cells filling the reference screen, each just over the line (promote.md 10.1 item 48)
+        val grid = T.grid(p, 5, 12, 170.0)
+        val settleGrid = bench("settle, grid of 60 regions, 1080x2400") { Judge.settle(grid, p) }
+        val jg = Judge.settle(grid, p)
+        assertEquals(60, jg.spawns.size)
+        val walls = SegmentIndex(jg.stroke, 32.0)
+        fun balls(n: Int, angle: Double) = jg.spawns.take(n).map { Physics(jg.stroke, p, it.x, it.y, angle, shared = walls) }
+        val physGrid1 = bench("physics, 1 s simulated, 1 ball on the grid") { for (b in balls(1, 0.3)) repeat(180) { b.step() } }
+        val physGrid60 = bench("physics, 1 s simulated, 60 balls on the grid") { for (b in balls(60, 0.3)) repeat(180) { b.step() } }
         sb.insert(0, "pedesis core benchmark (this JVM, single thread)\n")
         File("build/reports").mkdirs()
         File("build/reports/benchmark.txt").writeText(sb.toString())
@@ -217,6 +227,9 @@ class ExperimentsTest {
         assertTrue("settle 1440p took $settleBig ms", settleBig < 2000)
         assertTrue("physics 1 s took $phys ms", phys < 500)
         assertTrue("physics 30k took $phys30k ms", phys30k < 500)
+        assertTrue("settle of 60 regions took $settleGrid ms", settleGrid < 2000)
+        assertTrue("60 balls for 1 s took $physGrid60 ms", physGrid60 < 2000)
+        assertTrue("60 balls cost more than 20 times one ball on the same grid: $physGrid60 vs $physGrid1", physGrid60 > 20 * physGrid1)
     }
 
     // ---------------------------------------------------------------- demo frames
@@ -247,7 +260,7 @@ class ExperimentsTest {
             for (k in 1 until j.stroke.size) path.lineTo(j.stroke.xs[k] * scale, j.stroke.ys[k] * scale)
             g.draw(path)
             // spawn marker and trajectory
-            val ph = Physics(j.stroke, p, j.spawnX, j.spawnY, 0.9)
+            val ph = Physics(j.stroke, p, j.spawns[0].x, j.spawns[0].y, 0.9)
             val steps = (time / ph.subStepTime).toInt()
             g.color = java.awt.Color(0x1E, 0x88, 0xE5); g.stroke = java.awt.BasicStroke(1.0f)
             var prevX = ph.x; var prevY = ph.y
@@ -255,7 +268,7 @@ class ExperimentsTest {
             g.color = java.awt.Color(0xE5, 0x39, 0x35)
             g.fill(java.awt.geom.Ellipse2D.Double(ph.x * scale - p.ballRadius * scale, ph.y * scale - p.ballRadius * scale, 2 * p.ballRadius * scale, 2 * p.ballRadius * scale))
             g.color = java.awt.Color(0x9E, 0x9E, 0x9E)
-            g.fill(java.awt.geom.Ellipse2D.Double(j.spawnX * scale - 3.0, j.spawnY * scale - 3.0, 6.0, 6.0))
+            g.fill(java.awt.geom.Ellipse2D.Double(j.spawns[0].x * scale - 3.0, j.spawns[0].y * scale - 3.0, 6.0, 6.0))
             ImageIO.write(img, "png", File(dir, name))
             println("EXPERIMENT frame $name: $steps sub-steps, ${ph.collisions} bounces, fallbacks ${ph.fallbacks}, final clearance ${"%.3f".format(ph.clearance())}")
         }

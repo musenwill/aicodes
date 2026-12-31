@@ -5,17 +5,19 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/** Outcome of lifting the finger; see promote.md 6.2. */
+/** Where a ball is born: the farthest point of its region, and the exact distance to the ink edge there. */
+class Spawn(val x: Double, val y: Double, val clearance: Double)
+
+/** Outcome of lifting the finger; see promote.md 6.2 and 6.3. */
 class Judgement(
     val success: Boolean,
     /** The stroke as it stands after settling: the bridge segment, if any, is appended as the last segment. */
     val stroke: Polyline,
     val bridgeApplied: Boolean,
+    /** Regions that could qualify: large enough for their raster peak to come near the line. */
     val regionCount: Int,
-    /** Ball birthplace and its exact distance to the ink edge; NaN / 0 when not successful. */
-    val spawnX: Double,
-    val spawnY: Double,
-    val clearance: Double,
+    /** One per qualifying region, in the order the raster found them: where its ball is born. Empty when not successful. */
+    val spawns: List<Spawn>,
 )
 
 object Judge {
@@ -37,66 +39,66 @@ object Judge {
                 bridge = true
             }
         }
-        if (s.segments < 1) return Judgement(false, s, bridge, 0, Double.NaN, Double.NaN, 0.0)
+        if (s.segments < 1) return Judgement(false, s, bridge, 0, emptyList())
 
         // 2. Topology from the raster.
         val raster = Rasterizer.rasterize(s, params)
         val regions = RegionFinder.find(raster)
-        if (regions.count == 0) return Judgement(false, s, bridge, 0, Double.NaN, Double.NaN, 0.0)
+        if (regions.count == 0) return Judgement(false, s, bridge, 0, emptyList())
         val dt = DistanceTransform.compute(raster)
 
         // 3. Geometry from the analytic distance to the stroke.
         val index = SegmentIndex(s, 32.0)
         val clearance = Clearance(index, params.lineHalfWidth)
 
-        var bestRegion = 0
-        var bestX = 0.0; var bestY = 0.0; var bestRho = Double.NEGATIVE_INFINITY
-        var substantial = 0
-        for (id in 1..regions.count) {
-            // The raster peak is within a couple of cells of the true clearance: a region whose peak
-            // cannot come near the limit (hairline pockets included) is skipped without refinement.
-            if (regionPeak(dt, regions, id) * raster.cell + 3.0 * raster.cell < params.minClearance) continue
-            substantial++
-            val peak = refinePeak(index, dt, regions, id, clearance)
-            if (peak[2] < params.minClearance) continue
-            val better = peak[2] > bestRho + 1e-9 ||
-                (Math.abs(peak[2] - bestRho) <= 1e-9 && regions.cells(id) > regions.cells(bestRegion))
-            if (better) { bestRho = peak[2]; bestX = peak[0]; bestY = peak[1]; bestRegion = id }
+        // Two passes over the raster, whatever the number of regions: the first finds every region's
+        // peak, the second collects the candidate cells of the regions whose peak can come near the
+        // limit. A region whose peak cannot (hairline pockets included) is skipped without refinement.
+        val label = regions.label
+        val peaks = FloatArray(regions.count + 1)
+        for (i in label.indices) { val id = label[i]; if (id > 0 && dt[i] > peaks[id]) peaks[id] = dt[i] }
+        val near = BooleanArray(peaks.size) { it > 0 && peaks[it] * raster.cell + 3.0 * raster.cell >= params.minClearance }
+        val candidates = arrayOfNulls<ArrayList<Int>>(peaks.size)
+        for (i in label.indices) {
+            val id = label[i]
+            if (!near[id] || dt[i] < peaks[id] - PEAK_BAND_CELLS) continue
+            val list = candidates[id] ?: ArrayList<Int>().also { candidates[id] = it }
+            list.add(i)
         }
-        if (bestRegion == 0) return Judgement(false, s, bridge, substantial, Double.NaN, Double.NaN, 0.0)
-        return Judgement(true, s, bridge, substantial, bestX, bestY, bestRho)
+
+        var substantial = 0
+        val spawns = ArrayList<Spawn>()
+        for (id in 1..regions.count) {
+            if (!near[id]) continue
+            substantial++
+            val peak = refinePeak(index, dt, regions, candidates[id]!!, clearance)
+            if (peak[2] < params.minClearance) continue
+            spawns.add(Spawn(peak[0], peak[1], peak[2]))          // every qualifying region gets a ball, however many there are
+        }
+        return Judgement(spawns.isNotEmpty(), s, bridge, substantial, spawns)
     }
 
-    private fun regionPeak(dt: FloatArray, regions: Regions, id: Int): Float {
-        var maxDt = 0f
-        for (i in regions.label.indices) if (regions.label[i] == id && dt[i] > maxDt) maxDt = dt[i]
-        return maxDt
-    }
-
-    /** Farthest point of region `id`: the distance transform proposes peaks, the analytic distance polishes them. */
-    private fun refinePeak(index: SegmentIndex, dt: FloatArray, regions: Regions, id: Int, clearance: Clearance): DoubleArray {
+    /** Farthest point of a region from its candidate cells: the distance transform proposes peaks, the analytic distance polishes them. */
+    private fun refinePeak(index: SegmentIndex, dt: FloatArray, regions: Regions, cand: List<Int>, clearance: Clearance): DoubleArray {
         val raster = regions.raster
         val cols = raster.cols; val rows = raster.rows
         val label = regions.label
-        val maxDt = regionPeak(dt, regions, id)
-        val band = maxDt - PEAK_BAND_CELLS
-        val cand = ArrayList<Int>()
-        for (r in 0 until rows) for (c in 0 until cols) {
-            val i = r * cols + c
-            if (label[i] != id || dt[i] < band) continue
+        val peaks = ArrayList<Int>()
+        for (i in cand) {
+            val r = i / cols; val c = i % cols
             var isPeak = true
             for (dr in -1..1) for (dc in -1..1) {
                 if (dr == 0 && dc == 0) continue
                 val rr = r + dr; val cc = c + dc
                 if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue
                 val j = rr * cols + cc
-                if (label[j] == id && dt[j] > dt[i]) isPeak = false
+                if (label[j] == label[i] && dt[j] > dt[i]) isPeak = false
             }
-            if (isPeak) cand.add(i)
+            if (isPeak) peaks.add(i)
         }
-        cand.sortByDescending { dt[it] }
+        peaks.sortByDescending { dt[it] }
         val picked = ArrayList<Int>()
-        for (i in cand) {
+        for (i in peaks) {
             var near = false
             for (q in picked) {
                 val dr = i / cols - q / cols; val dc = i % cols - q % cols
