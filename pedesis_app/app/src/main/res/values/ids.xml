@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The canvas and the clear button are created in code, not inflated. -->
+    <item name="canvas" type="id" />
+    <item name="clear" type="id" />
+</resources>

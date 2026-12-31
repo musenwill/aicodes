@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light only, never DayNight: the black ink needs a white canvas even
+         when the system is in dark mode. The Activity hides both system bars
+         and keeps the screen on; the theme just sets the first frame white. -->
+    <style name="Theme.Pedesis" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <!-- Status bar gone from the very first frame; the Activity hides the rest as soon as the window is attached. -->
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>
